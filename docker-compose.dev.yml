@@ -1,0 +1,92 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Veritabanı
+  db:
+    image: postgres:16-alpine
+    container_name: peer_db_dev
+    environment:
+      POSTGRES_USER: ${DB_USER:-peer_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-peer_password}
+      POSTGRES_DB: ${DB_NAME:-peer_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-peer_user}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - peer_network_dev
+
+  # Backend (FastAPI) - Development Mode
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: peer_backend_dev
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-peer_user}
+      DB_PASSWORD: ${DB_PASSWORD:-peer_password}
+      DB_NAME: ${DB_NAME:-peer_db}
+      API_HOST: 0.0.0.0
+      API_PORT: 8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - /app/__pycache__
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - peer_network_dev
+    restart: unless-stopped
+
+  # Frontend (Next.js) - Development Mode
+  frontend:
+    image: node:20-alpine
+    container_name: peer_frontend_dev
+    working_dir: /app
+    command: sh -c "npm install && npm run dev"
+    environment:
+      - NODE_ENV=development
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - backend
+    networks:
+      - peer_network_dev
+    restart: unless-stopped
+
+  # Adminer - Veritabanı Yönetim Paneli
+  adminer:
+    image: adminer:latest
+    container_name: peer_adminer_dev
+    ports:
+      - "8080:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+    depends_on:
+      - db
+    networks:
+      - peer_network_dev
+    restart: unless-stopped
+
+volumes:
+  postgres_data_dev:
+    driver: local
+
+networks:
+  peer_network_dev:
+    driver: bridge
+
