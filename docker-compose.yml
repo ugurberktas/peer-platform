@@ -8,7 +8,7 @@ services:
     environment:
       POSTGRES_USER: ${DB_USER:-peer_user}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-peer_password}
-      POSTGRES_DB: ${DB_NAME:-peer_db}
+      POSTGRES_DB: ${DB_NAME:-peer_user}
     ports:
       - "5432:5432"
     volumes:
@@ -32,7 +32,7 @@ services:
       DB_PORT: 5432
       DB_USER: ${DB_USER:-peer_user}
       DB_PASSWORD: ${DB_PASSWORD:-peer_password}
-      DB_NAME: ${DB_NAME:-peer_db}
+      DB_NAME: ${DB_NAME:-peer_user}
       API_HOST: 0.0.0.0
       API_PORT: 8000
     ports:

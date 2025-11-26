@@ -12,7 +12,7 @@ DB_HOST = os.getenv("DB_HOST", "db")
 DB_PORT = os.getenv("DB_PORT", "5432")
 DB_USER = os.getenv("DB_USER", "peer_user")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "peer_password")
-DB_NAME = os.getenv("DB_NAME", "peer_db")
+DB_NAME = os.getenv("DB_NAME", "peer_user")
 
 # SQLAlchemy database URL
 DATABASE_URL = f"postgresql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -12,7 +12,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { SMSVerificationDialog } from "@/components/sms-verification-dialog";
 import { GraduationCap, User, Phone, Lock, UserCircle } from "lucide-react";
-import Link from "next/link";
 
 // Form Schema'ları
 const loginSchema = z.object({
@@ -32,6 +31,7 @@ type RegisterFormData = z.infer<typeof registerSchema>;
 export default function LoginPage() {
   const params = useParams();
   const role = params.role as string;
+  const router = useRouter();
   
   const isStudent = role === "student";
   const roleName = isStudent ? "Öğrenci" : "Mentör";
@@ -87,6 +87,14 @@ export default function LoginPage() {
     setSmsDialogOpen(true);
   };
 
+  const handleTabChange = (value: string) => {
+    if (!isStudent && value === "register") {
+      router.push("/auth/mentor/register");
+      return;
+    }
+    setActiveTab(value);
+  };
+
   return (
     <div className={`flex min-h-screen items-center justify-center bg-gradient-to-br ${themeColors.bgGradient} px-4 py-16`}>
       <Card className={`w-full max-w-md border-2 ${themeColors.cardBorder} shadow-xl`}>
@@ -102,7 +110,7 @@ export default function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="login">Giriş Yap</TabsTrigger>
               <TabsTrigger value="register">Kayıt Ol</TabsTrigger>
@@ -159,17 +167,6 @@ export default function LoginPage() {
 
             {/* Kayıt Formu */}
             <TabsContent value="register" className="space-y-4 mt-6">
-              {!isStudent && (
-                <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-4">
-                  <p className="text-sm text-blue-800">
-                    Mentör kaydı için lütfen{" "}
-                    <Link href="/auth/mentor/register" className="font-semibold underline">
-                      kayıt sayfasına
-                    </Link>{" "}
-                    gidin.
-                  </p>
-                </div>
-              )}
               <form onSubmit={registerForm.handleSubmit(handleRegister)} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="register-name" className="flex items-center gap-2">

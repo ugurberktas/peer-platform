@@ -20,12 +20,17 @@ import { SMSVerificationDialog } from "@/components/sms-verification-dialog";
 import { FileUpload } from "@/components/file-upload";
 import { Stepper } from "@/components/stepper";
 import { User, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+import { API_BASE_URL } from "@/lib/constants";
 
 // Form Schema'ları
 const step1Schema = z.object({
   name: z.string().min(2, "Ad Soyad en az 2 karakter olmalıdır"),
-  phone: z.string().regex(/^05\d{9}$/, "Geçerli bir telefon numarası giriniz (05XX XXX XX XX)"),
+  email: z.string().email("Geçerli bir e-posta adresi giriniz"),
+  phone: z
+    .string()
+    .regex(/^05\d{9}$/, "Geçerli bir telefon numarası giriniz (05XX XXX XX XX)"),
   password: z.string().min(6, "Şifre en az 6 karakter olmalıdır"),
 });
 
@@ -38,6 +43,16 @@ const step2Schema = z.object({
 
 type Step1FormData = z.infer<typeof step1Schema>;
 type Step2FormData = z.infer<typeof step2Schema>;
+
+const UNIVERSITY_OPTIONS = [
+  { value: "bogazici", label: "Boğaziçi Üniversitesi" },
+  { value: "odtu", label: "ODTÜ" },
+  { value: "itu", label: "İTÜ" },
+  { value: "bilkent", label: "Bilkent Üniversitesi" },
+  { value: "koc", label: "Koç Üniversitesi" },
+  { value: "sabanci", label: "Sabancı Üniversitesi" },
+  { value: "other", label: "Diğer" },
+] as const;
 
 export default function MentorRegisterPage() {
   const router = useRouter();
@@ -54,6 +69,7 @@ export default function MentorRegisterPage() {
     resolver: zodResolver(step1Schema),
     defaultValues: {
       name: "",
+      email: "",
       phone: "",
       password: "",
     },
@@ -70,7 +86,7 @@ export default function MentorRegisterPage() {
   });
 
   const handleStep1Submit = (data: Step1FormData) => {
-    setFormData({ ...formData, step1: data });
+    setFormData((prev) => ({ ...prev, step1: data }));
     setSmsDialogOpen(true);
   };
 
@@ -80,26 +96,70 @@ export default function MentorRegisterPage() {
   };
 
   const handleStep2Submit = (data: Step2FormData) => {
-    setFormData({ ...formData, step2: data });
+    setFormData((prev) => ({ ...prev, step2: data }));
     setCurrentStep(3);
   };
 
   const handleFileSelect = (file: File | null) => {
-    setFormData({ ...formData, step3: { file } });
+    setFormData((prev) => ({ ...prev, step3: { file } }));
   };
 
   const handleFinalSubmit = async () => {
+    if (!formData.step1 || !formData.step2) {
+      toast.error("Lütfen tüm form adımlarını tamamlayın.");
+      return;
+    }
+
     if (!formData.step3?.file) {
-      alert("Lütfen belge yükleyiniz");
+      toast.error("Lütfen belge yükleyiniz.");
       return;
     }
 
     setIsSubmitting(true);
-    // Simüle edilmiş API çağrısı
-    setTimeout(() => {
-      setIsSubmitting(false);
+    const universityLabel =
+      UNIVERSITY_OPTIONS.find((option) => option.value === formData.step2?.university)
+        ?.label ?? formData.step2?.university ?? "";
+
+    const rankingValue =
+      formData.step2?.yksRank && formData.step2.yksRank.trim() !== ""
+        ? Number(formData.step2.yksRank)
+        : undefined;
+
+    const payload = {
+      full_name: formData.step1.name,
+      email_address: formData.step1.email,
+      phone_number: formData.step1.phone.replace(/\s+/g, ""),
+      password: formData.step1.password,
+      university: universityLabel,
+      department: formData.step2.department,
+      ranking: rankingValue,
+      student_document_path: formData.step3.file?.name ?? null,
+    };
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/mentor/register`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(data?.detail ?? "Başvuru sırasında bir hata oluştu.");
+      }
+
+      toast.success("Başvurunuz başarıyla alındı. Onay bekliyor.");
       setCurrentStep(4);
-    }, 1500);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Beklenmeyen bir hata oluştu.";
+      toast.error(message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const stepLabels = ["Kimlik & SMS", "Akademik", "Belge"];
@@ -145,6 +205,22 @@ export default function MentorRegisterPage() {
                       </p>
                     )}
                   </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="email">E-Posta Adresi</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    {...step1Form.register("email")}
+                    placeholder="ornek@universite.edu.tr"
+                    className="h-11"
+                  />
+                  {step1Form.formState.errors.email && (
+                    <p className="text-sm text-red-600">
+                      {step1Form.formState.errors.email.message}
+                    </p>
+                  )}
+                </div>
 
                   <div className="space-y-2">
                     <Label htmlFor="phone">Telefon Numarası</Label>
@@ -208,13 +284,11 @@ export default function MentorRegisterPage() {
                         <SelectValue placeholder="Üniversite seçiniz" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="bogazici">Boğaziçi Üniversitesi</SelectItem>
-                        <SelectItem value="odtu">ODTÜ</SelectItem>
-                        <SelectItem value="itu">İTÜ</SelectItem>
-                        <SelectItem value="bilkent">Bilkent Üniversitesi</SelectItem>
-                        <SelectItem value="koç">Koç Üniversitesi</SelectItem>
-                        <SelectItem value="sabanci">Sabancı Üniversitesi</SelectItem>
-                        <SelectItem value="other">Diğer</SelectItem>
+                        {UNIVERSITY_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     {step2Form.formState.errors.university && (

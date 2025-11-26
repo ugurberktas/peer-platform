@@ -1,15 +1,18 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from database import engine, Base
 
-# Veritabanı tablolarını oluştur
-Base.metadata.create_all(bind=engine)
+from api import api_router
+from database import Base, engine
+from models import MentorApplication, User  # noqa: F401
 
 app = FastAPI(
     title="PEER Platform API",
     description="Eğitim teknolojisi platformu backend API",
     version="1.0.0"
 )
+
+# Veritabanı tablolarını oluştur
+Base.metadata.create_all(bind=engine)
 
 # CORS ayarları - Frontend ile iletişim için
 app.add_middleware(
@@ -32,10 +35,7 @@ async def root():
 async def health_check():
     return {"status": "healthy"}
 
-# TODO: Auth endpoints
-# TODO: User endpoints
-# TODO: Mentor endpoints
-# TODO: Student endpoints
+app.include_router(api_router)
 
 if __name__ == "__main__":
     import uvicorn
