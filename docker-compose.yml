@@ -8,7 +8,7 @@ services:
     environment:
       POSTGRES_USER: ${DB_USER:-peer_user}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-peer_password}
-      POSTGRES_DB: ${DB_NAME:-peer_user}
+      POSTGRES_DB: ${DB_NAME:-peer_user} # DÜZELTİLDİ: DB Adı "peer_user"
     ports:
       - "5432:5432"
     volumes:
@@ -21,6 +21,29 @@ services:
     networks:
       - peer_network
 
+  # MinIO Dosya Depolama Servisi (S3 Alternatifi)
+  minio:
+    image: minio/minio
+    container_name: peer_minio
+    ports:
+      - "9000:9000" # MinIO API
+      - "9001:9001" # MinIO Console (Admin Arayüzü)
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: miniopassword123
+      MINIO_BROWSER: "on"
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - peer_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+
   # Backend (FastAPI)
   backend:
     build:
@@ -32,9 +55,13 @@ services:
       DB_PORT: 5432
       DB_USER: ${DB_USER:-peer_user}
       DB_PASSWORD: ${DB_PASSWORD:-peer_password}
-      DB_NAME: ${DB_NAME:-peer_user}
+      DB_NAME: ${DB_NAME:-peer_user} # DÜZELTİLDİ: Artık DB ile uyumlu
       API_HOST: 0.0.0.0
       API_PORT: 8000
+      # MinIO Bağlantı Bilgileri
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: miniopassword123
     ports:
       - "8000:8000"
     volumes:
@@ -43,6 +70,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      minio:
+        condition: service_healthy # MinIO başlamadan Backend başlamasın
     networks:
       - peer_network
     restart: unless-stopped
@@ -64,7 +93,7 @@ services:
       - peer_network
     restart: unless-stopped
 
-  # Adminer - Veritabanı Yönetim Paneli (Hafif Alternatif)
+  # Adminer - Veritabanı Yönetim Paneli
   adminer:
     image: adminer:latest
     container_name: peer_adminer
@@ -81,8 +110,9 @@ services:
 volumes:
   postgres_data:
     driver: local
+  minio_data: # YENİ MİNİO VOLUMES
+    driver: local
 
 networks:
   peer_network:
     driver: bridge
-

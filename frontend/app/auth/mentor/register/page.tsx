@@ -104,18 +104,63 @@ export default function MentorRegisterPage() {
     setFormData((prev) => ({ ...prev, step3: { file } }));
   };
 
+  // --- GÜNCELLENMİŞ MINIO YÜKLEME MANTIĞI ---
   const handleFinalSubmit = async () => {
+    // 1. Validasyonlar
     if (!formData.step1 || !formData.step2) {
       toast.error("Lütfen tüm form adımlarını tamamlayın.");
       return;
     }
 
-    if (!formData.step3?.file) {
-      toast.error("Lütfen belge yükleyiniz.");
+    const documentFile = formData.step3?.file;
+
+    if (!documentFile) {
+      toast.error("Lütfen öğrenci belgesini yükleyiniz.");
       return;
     }
 
     setIsSubmitting(true);
+    let documentUrl: string | null = null;
+
+    // -------------------------------------------------------
+    // AŞAMA 1: DOSYAYI MINIO'YA YÜKLEME (Backend API üzerinden)
+    // -------------------------------------------------------
+    try {
+      console.log("Dosya yükleme işlemi başlıyor...");
+      
+      const fileUploadFormData = new FormData();
+      fileUploadFormData.append("file", documentFile);
+
+      // Dosyayı /files/upload ucuna gönder
+      const fileUploadResponse = await fetch(`${API_BASE_URL}/files/upload`, {
+        method: "POST",
+        body: fileUploadFormData,
+        // Not: FormData kullanırken Content-Type header'ını elle eklememelisin, tarayıcı halleder.
+      });
+
+      if (!fileUploadResponse.ok) {
+        const errorData = await fileUploadResponse.json().catch(() => ({}));
+        throw new Error(errorData.detail || "Dosya yüklenirken sunucu hatası.");
+      }
+
+      const fileData = await fileUploadResponse.json();
+      documentUrl = fileData.url; // MinIO'dan dönen URL'yi al
+      
+      console.log("Dosya başarıyla yüklendi, URL:", documentUrl);
+
+    } catch (error) {
+      console.error("Dosya yükleme hatası:", error);
+      const message = error instanceof Error ? error.message : "Belge yükleme başarısız oldu.";
+      toast.error(message);
+      setIsSubmitting(false);
+      return; // Hata varsa işlemi durdur, kayda geçme!
+    }
+
+    // -------------------------------------------------------
+    // AŞAMA 2: MENTÖR BAŞVURUSUNU GÖNDERME (URL İLE)
+    // -------------------------------------------------------
+    
+    // Üniversite ismini label olarak al (Örn: "odtu" -> "ODTÜ")
     const universityLabel =
       UNIVERSITY_OPTIONS.find((option) => option.value === formData.step2?.university)
         ?.label ?? formData.step2?.university ?? "";
@@ -125,6 +170,7 @@ export default function MentorRegisterPage() {
         ? Number(formData.step2.yksRank)
         : undefined;
 
+    // Payload'ı hazırla
     const payload = {
       full_name: formData.step1.name,
       email_address: formData.step1.email,
@@ -133,7 +179,7 @@ export default function MentorRegisterPage() {
       university: universityLabel,
       department: formData.step2.department,
       ranking: rankingValue,
-      student_document_path: formData.step3.file?.name ?? null,
+      student_document_path: documentUrl, // <--- KRİTİK NOKTA: Artık dosya adı değil, URL gidiyor!
     };
 
     try {
@@ -152,8 +198,9 @@ export default function MentorRegisterPage() {
       }
 
       toast.success("Başvurunuz başarıyla alındı. Onay bekliyor.");
-      setCurrentStep(4);
+      setCurrentStep(4); // Sonuç ekranına geç
     } catch (error) {
+      console.error("Kayıt hatası:", error);
       const message =
         error instanceof Error ? error.message : "Beklenmeyen bir hata oluştu.";
       toast.error(message);
@@ -161,6 +208,7 @@ export default function MentorRegisterPage() {
       setIsSubmitting(false);
     }
   };
+  // --- FONKSİYON SONU ---
 
   const stepLabels = ["Kimlik & SMS", "Akademik", "Belge"];
 
@@ -461,4 +509,3 @@ export default function MentorRegisterPage() {
     </div>
   );
 }
-
